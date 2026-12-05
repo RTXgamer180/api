@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help · Minecraft Player Media API</title>
+  <meta name="description" content="Full endpoint list, workflow guide and embed examples for the Minecraft Player Media API.">
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="../">⛏ Media <span>API</span></a>
+      <span class="pill">Help</span>
+    </header>
+
+    <nav class="nav">
+      <a href="../">Home</a>
+      <a href="./" class="active">Help &amp; Endpoints</a>
+      <a href="https://github.com/rtxgamer180/api" target="_blank" rel="noopener">GitHub Repo</a>
+    </nav>
+
+    <h1>Help &amp; <span class="accent">Endpoints</span></h1>
+    <p class="sub">
+      Everything you need to generate and consume player media files.
+    </p>
+
+    <section class="panel">
+      <h2>Base URL</h2>
+      <pre><code>https://rtxgamer180.github.io/api/</code></pre>
+      <p class="note">
+        All media paths are relative to this base. Always include the file extension
+        (<code>.png</code> or <code>.gif</code>) — GitHub Pages serves static files.
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2>Media path layout</h2>
+      <pre><code>media/
+└── {Username}/
+    ├── skin.png
+    ├── head.png
+    ├── bust.png
+    ├── body.png
+    ├── body-front.png
+    └── animation/
+        ├── waving.gif
+        ├── walking.gif
+        ├── running.gif
+        ├── crouching.gif
+        ├── idle.gif
+        └── jumping.gif</code></pre>
+    </section>
+
+    <section class="panel">
+      <h2>Static image endpoints</h2>
+      <table>
+        <thead>
+          <tr><th>Path</th><th>Description</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>/media/{player}/skin.png</code></td>
+            <td>Raw skin texture (64×64 or HD)</td>
+          </tr>
+          <tr>
+            <td><code>/media/{player}/head.png</code></td>
+            <td>Isometric 3D head</td>
+          </tr>
+          <tr>
+            <td><code>/media/{player}/bust.png</code></td>
+            <td>Isometric head + upper body</td>
+          </tr>
+          <tr>
+            <td><code>/media/{player}/body.png</code></td>
+            <td>Isometric full body</td>
+          </tr>
+          <tr>
+            <td><code>/media/{player}/body-front.png</code></td>
+            <td>Flat front full body</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Animation endpoints</h2>
+      <table>
+        <thead>
+          <tr><th>Path</th><th>Motion used</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>…/animation/waving.gif</code></td>
+            <td><code>Motion.wave</code></td>
+            <td>True arm-wave cycle</td>
+          </tr>
+          <tr>
+            <td><code>…/animation/walking.gif</code></td>
+            <td><code>Motion.walk</code></td>
+            <td>Standard walk cycle</td>
+          </tr>
+          <tr>
+            <td><code>…/animation/running.gif</code></td>
+            <td><code>Motion.walk</code> @ higher fps</td>
+            <td>Snappier walk cycle</td>
+          </tr>
+          <tr>
+            <td><code>…/animation/crouching.gif</code></td>
+            <td><code>Motion.sneak</code></td>
+            <td>Crouch / sneak pose</td>
+          </tr>
+          <tr>
+            <td><code>…/animation/idle.gif</code></td>
+            <td><code>Motion.idle</code></td>
+            <td>Subtle idle sway</td>
+          </tr>
+          <tr>
+            <td><code>…/animation/jumping.gif</code></td>
+            <td>Approximated idle</td>
+            <td>No true jump motion in library</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="warn">
+        <strong>Jumping:</strong> The underlying library does not ship a dedicated jump
+        animation. The generator produces a lively idle cycle so the file is never empty.
+        Do not expect a realistic vertical leap.
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Generating media (GitHub Actions)</h2>
+      <ol>
+        <li>Go to <a href="https://github.com/rtxgamer180/api/actions" target="_blank" rel="noopener">github.com/rtxgamer180/api/actions</a>.</li>
+        <li>Select <strong>Generate Minecraft Player Media</strong>.</li>
+        <li>Click <strong>Run workflow</strong>.</li>
+        <li>
+          Fill in:
+          <ul>
+            <li><strong>username</strong> — Minecraft Java name (case-sensitive for folder name)</li>
+            <li><strong>animation</strong> —
+              <code>all</code>, <code>static</code>, or a single name
+              (<code>waving</code>, <code>walking</code>, …)</li>
+          </ul>
+        </li>
+        <li>Confirm. The job installs Node, downloads the skin, renders, and commits.</li>
+        <li>After the green checkmark, wait ~30–90 s for Pages to update.</li>
+      </ol>
+
+      <h3>Required repository settings</h3>
+      <ul>
+        <li><strong>Settings → Pages</strong>: Source = Deploy from a branch → <code>main</code> (or <code>master</code>) / <code>/ (root)</code>.</li>
+        <li><strong>Settings → Actions → General → Workflow permissions</strong>: Read and write permissions.</li>
+        <li>Keep the repository public (required for free GitHub Pages).</li>
+      </ul>
+    </section>
+
+    <section class="panel">
+      <h2>Local generation (optional)</h2>
+      <pre><code>npm install
+node scripts/generate.mjs --username Raphi1602 --all
+# or single animation:
+node scripts/generate.mjs --username Raphi1602 --animation waving</code></pre>
+      <p class="note">Requires Node.js 18+. Generated files appear under <code>media/</code>.</p>
+    </section>
+
+    <section class="panel">
+      <h2>HTML embed snippets</h2>
+      <h3>Head avatar</h3>
+      <pre><code>&lt;img src="https://rtxgamer180.github.io/api/media/Raphi1602/head.png"
+     alt="Raphi1602 head" width="64" height="64"&gt;</code></pre>
+
+      <h3>Full body</h3>
+      <pre><code>&lt;img src="https://rtxgamer180.github.io/api/media/Raphi1602/body.png"
+     alt="Raphi1602" width="256" height="256"&gt;</code></pre>
+
+      <h3>Waving GIF</h3>
+      <pre><code>&lt;img src="https://rtxgamer180.github.io/api/media/Raphi1602/animation/waving.gif"
+     alt="Raphi1602 waving" width="256" height="256"&gt;</code></pre>
+
+      <h3>CSS background</h3>
+      <pre><code>.player-head {
+  width: 64px;
+  height: 64px;
+  background: url("https://rtxgamer180.github.io/api/media/Raphi1602/head.png")
+              center / contain no-repeat;
+}</code></pre>
+    </section>
+
+    <section class="panel">
+      <h2>Technical notes</h2>
+      <ul>
+        <li>Renderer: <code>bedrock-skin</code> (pure TypeScript software rasterizer, no WebGL).</li>
+        <li>Supports classic (Steve) and slim (Alex) arm models automatically.</li>
+        <li>Transparent backgrounds on renders and GIFs.</li>
+        <li>Workflow only commits when file contents actually change.</li>
+        <li>No server-side runtime — everything is pre-baked static files.</li>
+      </ul>
+    </section>
+
+    <footer>
+      Minecraft Player Media API ·
+      <a href="../" style="color:var(--accent)">← Back to home</a>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "minecraft-player-media-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Static Minecraft player skin and animation media API for GitHub Pages",
+  "scripts": {
+    "generate": "node scripts/generate.mjs"
+  },
+  "dependencies": {
+    "bedrock-skin": "^0.1.4",
+    "fflate": "^0.8.3"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
