@@ -32,15 +32,78 @@ on:
           - both
         default: 'auto'
 
+  issues:
+    types: [opened, edited]
+
 permissions:
   contents: write
+  issues: write
 
 jobs:
   generate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # For issue events: only run when title starts with "generate:" or label generate-media is present
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+       (startsWith(github.event.issue.title, 'generate:') ||
+        contains(join(github.event.issue.labels.*.name, ','), 'generate-media')))
 
     steps:
+      - name: Resolve inputs (workflow_dispatch)
+        id: inputs_dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo "username=${{ github.event.inputs.username }}" >> $GITHUB_OUTPUT
+          echo "animation=${{ github.event.inputs.animation }}" >> $GITHUB_OUTPUT
+          echo "model=${{ github.event.inputs.model }}" >> $GITHUB_OUTPUT
+
+      - name: Resolve inputs (issue)
+        id: inputs_issue
+        if: github.event_name == 'issues'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.issue.body || '';
+            const title = context.payload.issue.title || '';
+            const pick = (key, fallback) => {
+              const re = new RegExp('^\\s*' + key + '\\s*:\\s*(.+?)\\s*$', 'mi');
+              const m = body.match(re);
+              return m ? m[1].trim() : fallback;
+            };
+            let username = pick('username', '');
+            if (!username && title.toLowerCase().startsWith('generate:')) {
+              username = title.slice('generate:'.length).trim();
+            }
+            let animation = pick('animation', 'all');
+            let model = pick('model', 'auto');
+            const allowedAnim = ['all','static','waving','walking','running','crouching','idle'];
+            const allowedModel = ['auto','slim','normal','both'];
+            if (!allowedAnim.includes(animation)) animation = 'all';
+            if (!allowedModel.includes(model)) model = 'auto';
+            if (!username) {
+              core.setFailed('No username found in issue title/body.');
+              return;
+            }
+            core.setOutput('username', username);
+            core.setOutput('animation', animation);
+            core.setOutput('model', model);
+
+      - name: Merge inputs
+        id: inputs
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "username=${{ steps.inputs_dispatch.outputs.username }}" >> $GITHUB_OUTPUT
+            echo "animation=${{ steps.inputs_dispatch.outputs.animation }}" >> $GITHUB_OUTPUT
+            echo "model=${{ steps.inputs_dispatch.outputs.model }}" >> $GITHUB_OUTPUT
+          else
+            echo "username=${{ steps.inputs_issue.outputs.username }}" >> $GITHUB_OUTPUT
+            echo "animation=${{ steps.inputs_issue.outputs.animation }}" >> $GITHUB_OUTPUT
+            echo "model=${{ steps.inputs_issue.outputs.model }}" >> $GITHUB_OUTPUT
+          fi
+          echo "Resolved: username=${{ steps.inputs_dispatch.outputs.username }}${{ steps.inputs_issue.outputs.username }}"
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -63,9 +126,9 @@ jobs:
       - name: Generate media
         id: generate
         run: |
-          USER="${{ github.event.inputs.username }}"
-          ANIM="${{ github.event.inputs.animation }}"
-          MODEL="${{ github.event.inputs.model }}"
+          USER="${{ steps.inputs.outputs.username }}"
+          ANIM="${{ steps.inputs.outputs.animation }}"
+          MODEL="${{ steps.inputs.outputs.model }}"
           echo "Generating for player: $USER  animation: $ANIM  model: $MODEL"
 
           if [ "$ANIM" = "all" ]; then
@@ -94,5 +157,50 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "media: generate for ${{ github.event.inputs.username }} (${{ github.event.inputs.animation }}, model=${{ github.event.inputs.model }})"
+          git commit -m "media: generate for ${{ steps.inputs.outputs.username }} (${{ steps.inputs.outputs.animation }}, model=${{ steps.inputs.outputs.model }})"
           git push
+
+      - name: Comment on issue (success)
+        if: github.event_name == 'issues' && success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const user = '${{ steps.inputs.outputs.username }}';
+            const base = 'https://rtxgamer180.github.io/api/media/' + encodeURIComponent(user);
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: [
+                '## IT WORKED',
+                '',
+                `Media for **${user}** is ready (Pages may need 30–90s).`,
+                '',
+                `- [head.png](${base}/head.png)`,
+                `- [body.png](${base}/body.png)`,
+                `- [waving.gif](${base}/animation/waving.gif)`,
+                '',
+                `Download helpers: [head](${base}/download/head.png.html) · [body](${base}/download/body.png.html)`,
+              ].join('\n'),
+            });
+            try {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                state: 'closed',
+                labels: ['generate-media', 'done'],
+              });
+            } catch (_) {}
+
+      - name: Comment on issue (failure)
+        if: github.event_name == 'issues' && failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '## IT DIDNT WORK :( TRY AGAIN LATER\n\nCheck the [Actions run](' + `https://github.com/${context.repo.owner}/${context.repo.repo}/actions` + ') logs for details.',
+            });
