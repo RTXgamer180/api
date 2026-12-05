@@ -128,24 +128,28 @@
           </div>
         </div>
 
-        <details class="advanced" open>
-          <summary>GitHub token (required to start the workflow from this page)</summary>
+        <div class="actions">
+          <button type="button" id="btn-issue">Start generation (open GitHub Issue)</button>
+          <button type="submit" class="btn-secondary" id="btn-run">Start with my own token</button>
+        </div>
+
+        <details class="advanced">
+          <summary>Advanced: use your own GitHub token</summary>
           <div style="margin-top:0.75rem">
             <label for="token">Personal Access Token</label>
             <input type="password" id="token" name="token" placeholder="ghp_… or github_pat_…" autocomplete="off">
             <p class="token-hint">
-              Create a fine-grained token with access to this repo and permission
-              <strong>Actions: Read and write</strong>
+              Optional. Only for “Start with my own token”.
+              Fine-grained token with <strong>Actions: Read and write</strong> on this repo
               (<a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Create token</a>).
-              The token is kept in your browser session only and is never uploaded to the site files.
+              Kept in this browser tab only — never written into the site.
+            </p>
+            <p class="token-hint">
+              The repo secret <code>BOT_CONTROL_TOKEN</code> is used by the workflow for checkout/push.
+              It cannot be used from this public page without exposing it to everyone.
             </p>
           </div>
         </details>
-
-        <div class="actions">
-          <button type="submit" id="btn-run">Start generation</button>
-          <button type="button" class="btn-secondary" id="btn-issue">Open as GitHub Issue instead</button>
-        </div>
       </form>
 
       <div id="status" class="status-box" role="status" aria-live="polite">
@@ -157,14 +161,14 @@
     <section class="panel">
       <h2>What happens</h2>
       <ol>
-        <li>This page calls the GitHub API to start the <strong>Generate Minecraft Player Media</strong> workflow.</li>
-        <li>The workflow downloads the skin, renders PNGs/GIFs, and commits them under <code>media/&lt;Name&gt;/</code>.</li>
-        <li>This page polls the run status and shows <strong>IT WORKED</strong> or <strong>IT DIDNT WORK :( TRY AGAIN LATER</strong>.</li>
-        <li>After success, media is available at <code>/media/&lt;Name&gt;/…</code> within about a minute.</li>
+        <li><strong>Start generation</strong> opens a prefilled GitHub Issue (you must be logged in). Submit it.</li>
+        <li>The <strong>Generate Minecraft Player Media</strong> workflow runs, using the repo secret <code>BOT_CONTROL_TOKEN</code> for git push.</li>
+        <li>The bot comments <strong>IT WORKED</strong> (with media links) or <strong>IT DIDNT WORK :( TRY AGAIN LATER</strong> on the issue.</li>
+        <li>Media appears under <code>/media/&lt;Name&gt;/…</code> within about a minute after a successful run.</li>
       </ol>
       <p class="note">
-        No token? Use <strong>Open as GitHub Issue instead</strong> — you must be logged into GitHub.
-        A workflow will pick up labeled issues and generate the media.
+        Optional: “Start with my own token” dispatches the workflow from this page and polls until it finishes.
+        Do <em>not</em> put <code>BOT_CONTROL_TOKEN</code> into the form — that would leak it publicly.
       </p>
     </section>
 

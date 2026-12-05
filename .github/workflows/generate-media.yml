@@ -107,7 +107,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # Prefer BOT_CONTROL_TOKEN (your PAT) so pushes can trigger other workflows
+          # and use a bot identity. Falls back to the built-in GITHUB_TOKEN.
+          token: ${{ secrets.BOT_CONTROL_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
