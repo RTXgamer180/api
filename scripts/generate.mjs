@@ -5,14 +5,23 @@
  * Downloads a Java Edition skin and renders static PNGs + animated GIFs
  * using the pure-software bedrock-skin rasterizer (no WebGL / browser needed).
  *
- * Usage (local or GitHub Actions):
+ * Usage:
  *   node scripts/generate.mjs --username Raphi1602 [--animation waving]
  *   node scripts/generate.mjs --username Raphi1602 --all
+ *   node scripts/generate.mjs --username Raphi1602 --all --model slim
+ *   node scripts/generate.mjs --username Raphi1602 --all --model normal
+ *   node scripts/generate.mjs --username Raphi1602 --all --model both
  *
- * Outputs land under media/<Username>/
+ * Models:
+ *   auto   (default) – let the renderer decide; files go under media/<User>/
+ *   slim   – force Alex/slim arms; files under media/<User>/custom/slim/
+ *   normal – force Steve/classic arms; files under media/<User>/custom/normal/
+ *   both   – generate auto + slim + normal
+ *
+ * Also writes lightweight /download/*.html pages that force a browser download.
  */
 
-import { mkdir, writeFile, readFile, access, constants } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -40,6 +49,7 @@ const hasFlag = (name) => args.includes(`--${name}`);
 const USERNAME = (getArg('username') || getArg('player') || '').trim();
 const ANIMATION = (getArg('animation') || '').trim().toLowerCase();
 const DO_ALL = hasFlag('all');
+const MODEL_ARG = (getArg('model') || 'auto').trim().toLowerCase();
 const SIZE_BODY = Number(getArg('size') || 512);
 const SIZE_HEAD = Math.round(SIZE_BODY / 2);
 const GIF_SIZE = Number(getArg('gif-size') || 256);
@@ -59,7 +69,6 @@ const ANIMATION_MAP = {
   running: Motion.walk,   // same motion, higher visual speed via fps
   crouching: Motion.sneak,
   idle: Motion.idle,
-  // jumping is approximated with a short custom pose cycle below
 };
 
 const SUPPORTED_ANIMATIONS = [
@@ -68,8 +77,23 @@ const SUPPORTED_ANIMATIONS = [
   'running',
   'crouching',
   'idle',
-  'jumping', // approximated
 ];
+
+// Model → geometry identifier (null = auto / let library decide)
+const MODEL_IDS = {
+  auto: null,
+  slim: 'geometry.humanoid.customSlim',
+  normal: 'geometry.humanoid.custom',
+};
+
+function resolveModels(arg) {
+  if (arg === 'both') return ['auto', 'slim', 'normal'];
+  if (arg === 'slim' || arg === 'normal' || arg === 'auto') return [arg];
+  if (arg === 'classic' || arg === 'steve') return ['normal'];
+  if (arg === 'alex') return ['slim'];
+  console.warn(`Unknown --model "${arg}", falling back to auto`);
+  return ['auto'];
+}
 
 // ---------------------------------------------------------------------------
 // Skin download helpers
@@ -94,13 +118,11 @@ async function resolveUuid(name) {
 }
 
 async function downloadSkin(uuidOrName) {
-  // Prefer official texture endpoint when we have a UUID
   const candidates = [];
   if (/^[0-9a-fA-F-]{32,36}$/.test(uuidOrName)) {
     const clean = uuidOrName.replace(/-/g, '');
     candidates.push(`https://sessionserver.mojang.com/session/minecraft/profile/${clean}`);
   }
-  // Public skin mirrors (fallback – works with username too)
   candidates.push(
     `https://mineskin.eu/skin/${encodeURIComponent(uuidOrName)}`,
     `https://mc-heads.net/skin/${encodeURIComponent(uuidOrName)}`,
@@ -126,7 +148,6 @@ async function downloadSkin(uuidOrName) {
       const r = await fetch(url, { headers: { 'User-Agent': 'Minecraft-Player-Media-API/1.0' } });
       if (r.ok) {
         const buf = Buffer.from(await r.arrayBuffer());
-        // basic sanity: PNG signature
         if (buf[0] === 0x89 && buf[1] === 0x50) return buf;
       }
     } catch {
@@ -144,102 +165,207 @@ async function ensureDir(p) {
 }
 
 async function writeIfChanged(path, data) {
+  const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
   try {
     const existing = await readFile(path);
-    if (Buffer.compare(existing, data) === 0) {
+    if (Buffer.compare(existing, buf) === 0) {
       console.log(`  unchanged  ${path}`);
       return false;
     }
   } catch {
     /* new file */
   }
-  await writeFile(path, data);
-  console.log(`  wrote      ${path} (${data.length} bytes)`);
+  await writeFile(path, buf);
+  console.log(`  wrote      ${path} (${buf.length} bytes)`);
   return true;
 }
 
-function renderStatic(texture) {
-  const results = {};
-
-  // Full original skin texture (copy)
-  results.skin = null; // handled separately
-
-  // 3D-style renders (isometric)
-  results.head = renderPNG({
-    texture,
-    size: SIZE_HEAD,
-    view: 'head',
-    angle: 'iso',
-  });
-
-  results.bust = renderPNG({
-    texture,
-    size: SIZE_BODY,
-    view: 'chest',
-    angle: 'iso',
-  });
-
-  results.body = renderPNG({
-    texture,
-    size: SIZE_BODY,
-    view: 'body',
-    angle: 'iso',
-  });
-
-  // Optional flat front body (useful for some embeds)
-  results['body-front'] = renderPNG({
-    texture,
-    size: SIZE_BODY,
-    view: 'body',
-    angle: 'front',
-  });
-
-  return results;
+function renderOpts(texture, modelId, extra = {}) {
+  const opts = { texture, ...extra };
+  if (modelId) opts.identifier = modelId;
+  return opts;
 }
 
-function renderAnimation(texture, name) {
-  if (name === 'jumping') {
-    // Approximate jump: a short vertical bounce using idle base + pose offsets.
-    // bedrock-skin does not ship a dedicated jump Motion; we generate a few
-    // frames with progressive Y translation via camera margin / custom poses.
-    // For reliability we fall back to a lively idle cycle so the GIF is never empty.
-    console.log('  note: jumping is approximated with a lively idle cycle (no true jump Motion in library)');
-    return renderGIF({
-      texture,
-      size: GIF_SIZE,
-      animation: Motion.idle,
-      fps: FPS + 4,
-    });
-  }
+function renderStatic(texture, modelId) {
+  return {
+    head: renderPNG(renderOpts(texture, modelId, {
+      size: SIZE_HEAD,
+      view: 'head',
+      angle: 'iso',
+    })),
+    bust: renderPNG(renderOpts(texture, modelId, {
+      size: SIZE_BODY,
+      view: 'chest',
+      angle: 'iso',
+    })),
+    body: renderPNG(renderOpts(texture, modelId, {
+      size: SIZE_BODY,
+      view: 'body',
+      angle: 'iso',
+    })),
+    'body-front': renderPNG(renderOpts(texture, modelId, {
+      size: SIZE_BODY,
+      view: 'body',
+      angle: 'front',
+    })),
+  };
+}
 
+function renderAnimation(texture, name, modelId) {
   const motion = ANIMATION_MAP[name];
   if (!motion) {
     throw new Error(`Unknown animation "${name}". Supported: ${SUPPORTED_ANIMATIONS.join(', ')}`);
   }
-
-  // Running uses the walk cycle at higher fps for a snappier look
   const fps = name === 'running' ? FPS + 6 : FPS;
-
-  return renderGIF({
-    texture,
+  return renderGIF(renderOpts(texture, modelId, {
     size: GIF_SIZE,
     animation: motion,
     fps,
-  });
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Download helper HTML pages
+// Forces the browser to download the sibling media file instead of displaying it.
+// GitHub Pages cannot set Content-Disposition headers, so we use a tiny HTML
+// page that fetches the file and triggers a client-side download.
+// ---------------------------------------------------------------------------
+function downloadPageHtml(fileName, mediaRelativeUrl) {
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Download ${safeName}</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;
+         display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+    .box{text-align:center;padding:2rem}
+    a{color:#3fb950}
+    .btn{display:inline-block;margin-top:1rem;padding:.6rem 1.2rem;background:#238636;
+         color:#fff;border-radius:8px;text-decoration:none;font-weight:600}
+    .btn:hover{background:#3fb950}
+    .muted{color:#8b949e;font-size:.9rem;margin-top:1rem}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <p>Downloading <strong>${safeName}</strong>…</p>
+    <p class="muted">If the download does not start automatically,
+      <a id="manual" class="btn" href="${mediaRelativeUrl}" download="${safeName}">click here</a>
+    </p>
+  </div>
+  <script>
+    (async () => {
+      try {
+        const res = await fetch("${mediaRelativeUrl}");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = ${JSON.stringify(safeName)};
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        document.querySelector(".box p").textContent =
+          "Automatic download failed. Use the button below.";
+        console.error(e);
+      }
+    })();
+  </script>
+</body>
+</html>
+`;
+}
+
+async function writeDownloadHelpers(outDir, topLevelFiles, animations) {
+  const dlDir = join(outDir, 'download');
+  await ensureDir(dlDir);
+  let changed = false;
+
+  // Static files: download/head.png.html → ../head.png
+  for (const file of topLevelFiles) {
+    const rel = `../${file}`;
+    const html = downloadPageHtml(file, rel);
+    if (await writeIfChanged(join(dlDir, `${file}.html`), html)) changed = true;
+  }
+
+  // Animation files: download/animation/waving.gif.html → ../../animation/waving.gif
+  if (animations.length) {
+    const animDlDir = join(dlDir, 'animation');
+    await ensureDir(animDlDir);
+    for (const anim of animations) {
+      const file = `${anim}.gif`;
+      const rel = `../../animation/${file}`;
+      const html = downloadPageHtml(file, rel);
+      if (await writeIfChanged(join(animDlDir, `${file}.html`), html)) changed = true;
+    }
+  }
+
+  return changed;
+}
+
+// ---------------------------------------------------------------------------
+// Generate one model variant into a target directory
+// ---------------------------------------------------------------------------
+async function generateVariant(texture, skinBuf, outDir, modelKey, animations) {
+  const modelId = MODEL_IDS[modelKey];
+  console.log(`\n── Variant: ${modelKey}${modelId ? ` (${modelId})` : ' (auto-detect)'} → ${outDir}`);
+
+  await ensureDir(outDir);
+  const animDir = join(outDir, 'animation');
+  await ensureDir(animDir);
+
+  let changed = false;
+
+  // Raw skin (same for all models)
+  if (await writeIfChanged(join(outDir, 'skin.png'), skinBuf)) changed = true;
+
+  // Static renders
+  console.log('  Rendering static images…');
+  const statics = renderStatic(texture, modelId);
+  for (const [name, data] of Object.entries(statics)) {
+    if (await writeIfChanged(join(outDir, `${name}.png`), data)) changed = true;
+  }
+
+  // Animations
+  if (animations.length) {
+    console.log('  Rendering animations…');
+    for (const anim of animations) {
+      console.log(`    → ${anim}`);
+      try {
+        const gif = renderAnimation(texture, anim, modelId);
+        if (await writeIfChanged(join(animDir, `${anim}.gif`), gif)) changed = true;
+      } catch (err) {
+        console.error(`    ERROR ${anim}: ${err.message}`);
+      }
+    }
+  }
+
+  // Download helpers
+  const topLevel = ['skin.png', 'head.png', 'bust.png', 'body.png', 'body-front.png'];
+  if (await writeDownloadHelpers(outDir, topLevel, animations)) changed = true;
+
+  return changed;
 }
 
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 async function main() {
+  const models = resolveModels(MODEL_ARG);
+
   console.log(`\nMinecraft Player Media Generator`);
   console.log(`================================`);
-  console.log(`Player   : ${USERNAME}`);
-  console.log(`Animation: ${DO_ALL ? 'ALL' : ANIMATION || '(static only)'}`);
-  console.log(`Output   : media/${USERNAME}/`);
+  console.log(`Player    : ${USERNAME}`);
+  console.log(`Animation : ${DO_ALL ? 'ALL' : ANIMATION || '(static only)'}`);
+  console.log(`Model(s)  : ${models.join(', ')}`);
   console.log('');
 
-  // 1. Resolve + download
   console.log('Resolving profile…');
   const uuid = await resolveUuid(USERNAME);
   if (uuid) console.log(`  UUID: ${uuid}`);
@@ -252,47 +378,30 @@ async function main() {
   const texture = decodeImage(skinBuf);
   console.log(`  texture  : ${texture.width}×${texture.height}`);
 
-  // 2. Prepare folders
-  const playerDir = join(MEDIA_ROOT, USERNAME);
-  const animDir = join(playerDir, 'animation');
-  await ensureDir(playerDir);
-  await ensureDir(animDir);
-
-  let changed = false;
-
-  // 3. Always write the raw skin
-  if (await writeIfChanged(join(playerDir, 'skin.png'), skinBuf)) changed = true;
-
-  // 4. Static renders
-  console.log('Rendering static images…');
-  const statics = renderStatic(texture);
-  for (const [name, data] of Object.entries(statics)) {
-    if (!data) continue;
-    if (await writeIfChanged(join(playerDir, `${name}.png`), data)) changed = true;
-  }
-
-  // 5. Animations
   const toGenerate = DO_ALL
     ? SUPPORTED_ANIMATIONS
     : ANIMATION
       ? [ANIMATION]
-      : []; // static-only when no animation flag
+      : [];
 
-  if (toGenerate.length) {
-    console.log('Rendering animations…');
-    for (const anim of toGenerate) {
-      console.log(`  → ${anim}`);
-      try {
-        const gif = renderAnimation(texture, anim);
-        if (await writeIfChanged(join(animDir, `${anim}.gif`), gif)) changed = true;
-      } catch (err) {
-        console.error(`  ERROR generating ${anim}: ${err.message}`);
-      }
-    }
+  let anyChanged = false;
+
+  for (const modelKey of models) {
+    // Output directory layout:
+    //   auto   → media/<User>/
+    //   slim   → media/<User>/custom/slim/
+    //   normal → media/<User>/custom/normal/
+    const outDir =
+      modelKey === 'auto'
+        ? join(MEDIA_ROOT, USERNAME)
+        : join(MEDIA_ROOT, USERNAME, 'custom', modelKey);
+
+    const changed = await generateVariant(texture, skinBuf, outDir, modelKey, toGenerate);
+    if (changed) anyChanged = true;
   }
 
   console.log('');
-  if (changed) {
+  if (anyChanged) {
     console.log('Done – files were written / updated.');
   } else {
     console.log('Done – no file content changed.');
@@ -300,7 +409,9 @@ async function main() {
   console.log('');
   console.log('Example URLs (after GitHub Pages deploy):');
   console.log(`  https://rtxgamer180.github.io/api/media/${USERNAME}/head.png`);
-  console.log(`  https://rtxgamer180.github.io/api/media/${USERNAME}/body.png`);
+  console.log(`  https://rtxgamer180.github.io/api/media/${USERNAME}/custom/slim/body.png`);
+  console.log(`  https://rtxgamer180.github.io/api/media/${USERNAME}/custom/normal/body.png`);
+  console.log(`  https://rtxgamer180.github.io/api/media/${USERNAME}/download/head.png.html`);
   if (toGenerate.length) {
     console.log(`  https://rtxgamer180.github.io/api/media/${USERNAME}/animation/${toGenerate[0]}.gif`);
   }

@@ -43,13 +43,24 @@
     ├── bust.png
     ├── body.png
     ├── body-front.png
-    └── animation/
-        ├── waving.gif
-        ├── walking.gif
-        ├── running.gif
-        ├── crouching.gif
-        ├── idle.gif
-        └── jumping.gif</code></pre>
+    ├── animation/
+    │   ├── waving.gif
+    │   ├── walking.gif
+    │   ├── running.gif
+    │   ├── crouching.gif
+    │   └── idle.gif
+    ├── download/
+    │   ├── head.png.html      ← forces download of head.png
+    │   ├── body.png.html
+    │   └── animation/
+    │       └── waving.gif.html
+    └── custom/
+        ├── slim/             ← forced slim (Alex) arms
+        │   ├── body.png
+        │   └── …
+        └── normal/           ← forced classic (Steve) arms
+            ├── body.png
+            └── …</code></pre>
     </section>
 
     <section class="panel">
@@ -115,18 +126,8 @@
             <td><code>Motion.idle</code></td>
             <td>Subtle idle sway</td>
           </tr>
-          <tr>
-            <td><code>…/animation/jumping.gif</code></td>
-            <td>Approximated idle</td>
-            <td>No true jump motion in library</td>
-          </tr>
         </tbody>
       </table>
-      <div class="warn">
-        <strong>Jumping:</strong> The underlying library does not ship a dedicated jump
-        animation. The generator produces a lively idle cycle so the file is never empty.
-        Do not expect a realistic vertical leap.
-      </div>
     </section>
 
     <section class="panel">
@@ -186,6 +187,35 @@ node scripts/generate.mjs --username Raphi1602 --animation waving</code></pre>
   background: url("https://rtxgamer180.github.io/api/media/Raphi1602/head.png")
               center / contain no-repeat;
 }</code></pre>
+    </section>
+
+
+    <section class="panel">
+      <h2>Body type (custom model)</h2>
+      <table>
+        <thead><tr><th>Path prefix</th><th>Model</th></tr></thead>
+        <tbody>
+          <tr><td><code>/media/{player}/</code></td><td>Auto-detect (default)</td></tr>
+          <tr><td><code>/media/{player}/custom/slim/</code></td><td>Force slim / Alex arms</td></tr>
+          <tr><td><code>/media/{player}/custom/normal/</code></td><td>Force classic / Steve arms</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Choose the model when running the GitHub Actions workflow (<code>auto</code>, <code>slim</code>, <code>normal</code>, or <code>both</code>).</p>
+    </section>
+
+    <section class="panel">
+      <h2>Download helpers</h2>
+      <p>To download a file instead of displaying it, open the matching helper page:</p>
+      <pre><code>/media/{player}/download/head.png.html
+/media/{player}/download/bust.png.html
+/media/{player}/download/body.png.html
+/media/{player}/download/skin.png.html
+/media/{player}/download/animation/waving.gif.html</code></pre>
+      <p class="note">
+        These HTML pages fetch the media file and trigger a browser download.
+        Works for custom models too:
+        <code>/media/{player}/custom/slim/download/body.png.html</code>
+      </p>
     </section>
 
     <section class="panel">

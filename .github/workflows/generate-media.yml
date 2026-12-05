@@ -20,8 +20,17 @@ on:
           - running
           - crouching
           - idle
-          - jumping
         default: 'all'
+      model:
+        description: 'Body type / arm model'
+        required: true
+        type: choice
+        options:
+          - auto
+          - slim
+          - normal
+          - both
+        default: 'auto'
 
 permissions:
   contents: write
@@ -29,7 +38,7 @@ permissions:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -51,14 +60,15 @@ jobs:
         run: |
           USER="${{ github.event.inputs.username }}"
           ANIM="${{ github.event.inputs.animation }}"
-          echo "Generating for player: $USER  animation: $ANIM"
+          MODEL="${{ github.event.inputs.model }}"
+          echo "Generating for player: $USER  animation: $ANIM  model: $MODEL"
 
           if [ "$ANIM" = "all" ]; then
-            node scripts/generate.mjs --username "$USER" --all
+            node scripts/generate.mjs --username "$USER" --all --model "$MODEL"
           elif [ "$ANIM" = "static" ]; then
-            node scripts/generate.mjs --username "$USER"
+            node scripts/generate.mjs --username "$USER" --model "$MODEL"
           else
-            node scripts/generate.mjs --username "$USER" --animation "$ANIM"
+            node scripts/generate.mjs --username "$USER" --animation "$ANIM" --model "$MODEL"
           fi
 
       - name: Detect changes
@@ -79,5 +89,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "media: generate for ${{ github.event.inputs.username }} (${{ github.event.inputs.animation }})"
+          git commit -m "media: generate for ${{ github.event.inputs.username }} (${{ github.event.inputs.animation }}, model=${{ github.event.inputs.model }})"
           git push
