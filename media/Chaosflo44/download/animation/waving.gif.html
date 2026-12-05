@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Download waving.gif</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;
+         display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+    .box{text-align:center;padding:2rem}
+    a{color:#3fb950}
+    .btn{display:inline-block;margin-top:1rem;padding:.6rem 1.2rem;background:#238636;
+         color:#fff;border-radius:8px;text-decoration:none;font-weight:600}
+    .btn:hover{background:#3fb950}
+    .muted{color:#8b949e;font-size:.9rem;margin-top:1rem}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <p>Downloading <strong>waving.gif</strong>…</p>
+    <p class="muted">If the download does not start automatically,
+      <a id="manual" class="btn" href="../../animation/waving.gif" download="waving.gif">click here</a>
+    </p>
+  </div>
+  <script>
+    (async () => {
+      try {
+        const res = await fetch("../../animation/waving.gif");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "waving.gif";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        document.querySelector(".box p").textContent =
+          "Automatic download failed. Use the button below.";
+        console.error(e);
+      }
+    })();
+  </script>
+</body>
+</html>
