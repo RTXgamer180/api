@@ -1,7 +1,7 @@
 import * as skinview3d from "https://cdn.jsdelivr.net/npm/skinview3d@3.2.0/+esm";
 
 const app = document.querySelector("#app");
-const BASE = "/api/minecraft";
+const BASE = "/API/api/minecraft";
 const path = decodeURIComponent(location.pathname).replace(/\/+$/, "");
 const parts = path.split("/").filter(Boolean);
 const apiAt = parts.indexOf("api");
